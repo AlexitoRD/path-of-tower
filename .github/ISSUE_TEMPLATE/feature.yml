@@ -1,0 +1,45 @@
+name: Feature
+description: Implement a new game feature
+title: "[Feature] "
+labels: ["feature", "agent"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What to build
+      description: Describe the feature clearly. The agent will read this and implement it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Bullet list of what "done" looks like.
+      placeholder: |
+        - [ ] Towers can be placed on valid tiles
+        - [ ] Towers attack enemies in range
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Game Logic (Phaser)
+        - UI / Customization (React)
+        - Tower System
+        - Enemy System
+        - Wave System
+        - Assets / Sprites
+        - State (Zustand)
+        - Tooling / Config
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Relevant files, related issues, design notes.

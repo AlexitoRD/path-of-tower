@@ -1,0 +1,36 @@
+name: Claude Agent
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+jobs:
+  claude:
+    # Trigger when labeled "agent" on an issue, or when someone comments @claude on an issue
+    if: |
+      (github.event_name == 'issues' && github.event.label.name == 'agent') ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && !github.event.issue.pull_request)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: anthropics/claude-code-action@beta
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Agent reads the issue, implements it, and opens a PR
+          direct_prompt: |
+            You are implementing a GitHub issue for a web-based tower defense game called Path of Tower.
+            Tech stack: Phaser 3, React, TypeScript, Zustand, Vite.
+
+            Read the issue carefully. Implement what is described.
+            Follow the existing patterns in src/game/, src/store/, src/ui/, and src/types/.
+
+            When done, open a pull request with:
+            - A clear title matching the issue
+            - A summary of what changed
+            - Reference to the issue number
+          allowed_tools: "Bash,Read,Write,Edit,Glob,Grep"

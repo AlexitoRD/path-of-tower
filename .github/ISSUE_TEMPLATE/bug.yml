@@ -1,0 +1,36 @@
+name: Bug
+description: Something is broken
+title: "[Bug] "
+labels: ["bug", "agent"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What is broken
+      description: Describe the bug clearly.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Place a tower
+        2. Start wave
+        3. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Relevant files or errors
+      description: Stack traces, file paths, error messages.
