@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: anthropics/claude-code-action@beta
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_access_token: ${{ secrets.CLAUDE_ACCESS_TOKEN }}
           # Agent reads the issue, implements it, and opens a PR
           direct_prompt: |
             You are implementing a GitHub issue for a web-based tower defense game called Path of Tower.
