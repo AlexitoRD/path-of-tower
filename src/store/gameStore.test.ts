@@ -7,8 +7,8 @@ const state = () => useGameStore.getState();
 const tower = (instanceId: string): PlacedTower => ({
   instanceId,
   definitionId: 'archer',
-  tileX: 1,
-  tileY: 2,
+  x: 52.5,
+  y: 90.25,
   level: 1,
   appliedModifiers: [],
 });

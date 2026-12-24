@@ -9,7 +9,7 @@ export function createPhaserGame(parent: HTMLElement): Phaser.Game {
     width: 640,
     height: 480,
     backgroundColor: '#1a1a2e',
-    pixelArt: true,
+    antialias: true, // smooth road edges
     scene: [BootScene, GameScene],
     scale: {
       mode: Phaser.Scale.FIT,

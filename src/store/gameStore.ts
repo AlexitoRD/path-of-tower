@@ -5,6 +5,7 @@ interface GameState {
   gold: number;
   lives: number;
   wave: number;
+  mapNumber: number;
   score: number;
   isRunning: boolean;
   isPaused: boolean;
@@ -16,6 +17,7 @@ interface GameState {
   spendGold: (amount: number) => boolean;
   setLives: (lives: number) => void;
   loseLife: () => void;
+  setMapNumber: (mapNumber: number) => void;
   nextWave: () => void;
   addScore: (amount: number) => void;
   setRunning: (running: boolean) => void;
@@ -30,6 +32,7 @@ const initialState = {
   gold: 150,
   lives: 20,
   wave: 0,
+  mapNumber: 1,
   score: 0,
   isRunning: false,
   isPaused: false,
@@ -52,6 +55,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setLives: (lives) => set({ lives }),
   loseLife: () => set((s) => ({ lives: Math.max(0, s.lives - 1) })),
 
+  setMapNumber: (mapNumber) => set({ mapNumber }),
   nextWave: () => set((s) => ({ wave: s.wave + 1 })),
   addScore: (amount) => set((s) => ({ score: s.score + amount })),
 

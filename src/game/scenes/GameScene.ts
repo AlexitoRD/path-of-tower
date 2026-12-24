@@ -1,44 +1,78 @@
 import Phaser from 'phaser';
 import { useGameStore } from '../../store/gameStore';
+import { mapFromSearch } from '../systems/mapSelect';
+import { getRoadPath, positionAt } from '../systems/road';
+import { createEnemyField, stepEnemies, type EnemyField } from '../systems/enemies';
+import type { MapDefinition } from '../../types';
+
+const LAND_COLOR = 0x4a7c59;
+const ROAD_COLOR = 0xc9a66b;
+const ENTRANCE_COLOR = 0x3b82f6;
+const EXIT_COLOR = 0xdc2626;
+const ENEMY_COLOR = 0x7c1d6f;
+const ENEMY_RADIUS = 8;
 
 export class GameScene extends Phaser.Scene {
+  private map!: MapDefinition;
+  private field: EnemyField = createEnemyField();
+  private enemyGraphics!: Phaser.GameObjects.Graphics;
+
   constructor() {
     super({ key: 'GameScene' });
   }
 
   create() {
-    this.setupMap();
+    this.map = mapFromSearch(window.location.search);
+    this.field = createEnemyField();
+    this.drawMap();
+    this.enemyGraphics = this.add.graphics();
     this.setupInput();
-    useGameStore.getState().setRunning(true);
+    const store = useGameStore.getState();
+    store.setMapNumber(this.map.number);
+    store.setRunning(true);
   }
 
-  private setupMap() {
-    // Placeholder until tilemap assets exist — renders a colored grid
-    const tileSize = 32;
-    const cols = 20;
-    const rows = 15;
+  private drawMap() {
+    const { width, height, roadWidth } = this.map;
+    const path = getRoadPath(this.map);
+    const g = this.add.graphics();
+    g.fillStyle(LAND_COLOR);
+    g.fillRect(0, 0, width, height);
 
-    const graphics = this.add.graphics();
-
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < cols; col++) {
-        const color = (row + col) % 2 === 0 ? 0x4a7c59 : 0x3d6b4a;
-        graphics.fillStyle(color);
-        graphics.fillRect(col * tileSize, row * tileSize, tileSize - 1, tileSize - 1);
-      }
+    // Round brush stamped along the same sampled centerline the rules use.
+    g.fillStyle(ROAD_COLOR);
+    const step = 3;
+    for (let d = 0; d <= path.length; d += step) {
+      const p = positionAt(path, d);
+      g.fillCircle(p.x, p.y, roadWidth / 2);
     }
+    const end = positionAt(path, path.length);
+    g.fillCircle(end.x, end.y, roadWidth / 2);
+
+    // Entrance and exit marks sit on the map edges, across the road.
+    const start = positionAt(path, 0);
+    g.fillStyle(ENTRANCE_COLOR);
+    g.fillRect(0, start.y - roadWidth / 2, 8, roadWidth);
+    g.fillStyle(EXIT_COLOR);
+    g.fillRect(width - 8, end.y - roadWidth / 2, 8, roadWidth);
   }
 
   private setupInput() {
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      const tileX = Math.floor(pointer.worldX / 32);
-      const tileY = Math.floor(pointer.worldY / 32);
-      this.events.emit('tileClicked', { tileX, tileY });
+      this.events.emit('mapClicked', { x: pointer.worldX, y: pointer.worldY });
     });
   }
 
-  update() {
+  update(_time: number, delta: number) {
     const { isPaused } = useGameStore.getState();
-    if (isPaused) return;
+    const path = getRoadPath(this.map);
+    this.field = stepEnemies(this.field, delta / 1000, path.length, isPaused);
+
+    this.enemyGraphics.clear();
+    this.enemyGraphics.fillStyle(ENEMY_COLOR);
+    for (const e of this.field.enemies) {
+      const p = positionAt(path, e.distance);
+      this.enemyGraphics.fillCircle(p.x, p.y, ENEMY_RADIUS);
+    }
   }
 }
