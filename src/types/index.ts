@@ -52,9 +52,12 @@ export interface Point {
   y: number;
 }
 
+export type ThemeId = 'grassland' | 'autumn' | 'desert' | 'snow';
+
 export interface MapDefinition {
   number: number; // 1-based position in the ordered map list
   name: string;
+  theme: ThemeId;
   width: number; // map pixels
   height: number;
   roadWidth: number;

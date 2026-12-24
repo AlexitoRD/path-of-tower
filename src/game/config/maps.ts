@@ -1,4 +1,4 @@
-import type { MapDefinition } from '../../types';
+import type { MapDefinition, ThemeId } from '../../types';
 
 export const MAP_WIDTH = 640;
 export const MAP_HEIGHT = 480;
@@ -6,9 +6,13 @@ export const ROAD_WIDTH = 40;
 
 type Pts = Array<[number, number]>;
 
+const themeOf = (number: number): ThemeId =>
+  number <= 3 ? 'grassland' : number <= 6 ? 'autumn' : number <= 8 ? 'desert' : 'snow';
+
 const map = (number: number, name: string, length: number, pts: Pts): MapDefinition => ({
   number,
   name,
+  theme: themeOf(number),
   width: MAP_WIDTH,
   height: MAP_HEIGHT,
   roadWidth: ROAD_WIDTH,

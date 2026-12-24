@@ -30,3 +30,18 @@ test('?map=N opens that map and the HUD and panel leave the canvas uncovered', a
   await page.goto('/?map=99');
   await expect(page.getByText('Map 1', { exact: true })).toBeVisible();
 });
+
+// One map per theme: grassland, autumn forest, desert, snow.
+for (const map of [1, 4, 7, 9]) {
+  test(`map ${map} draws its scenery without errors`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+    await page.goto(`/?map=${map}`);
+    await expect(page.locator('[data-game-running="true"]')).toBeVisible();
+    await expect(page.locator('canvas')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}

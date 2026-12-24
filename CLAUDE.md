@@ -44,6 +44,7 @@ src/
 
 - **No tiles or grid.** Maps are continuous 2D space. Positions, distances, tower range and road width are in map pixels, and speeds are in map pixels per second. Never snap positions to a grid or store tile coordinates.
 - **A map is its geography:** a road, defined as a centerline and a width, running from an entrance on the left edge to an exit on the right edge, with open land around it.
+- **Large obstacles block towers; small decoration does not.** Each map has trees and rocks, each a circle in map pixels, and a tower's footprint may not overlap one. Small decoration (tufts, pebbles, bones and so on) is only drawn and never affects placement. Scenery is generated in `src/game/systems/scenery.ts` from a fixed seed per map, and the drawing and the buildable rule use the same data.
 - **Enemies follow the road** along its centerline from entrance to exit.
 - **Towers can go anywhere off the road.** A tower is placed at the exact point the player chooses, as long as its whole footprint is on the map, clear of the road and clear of other towers.
 - **Maps are data.** Add them in `src/game/config/maps.ts`. The drawn road and the placement rules must use the same road data, so what the player sees is what the rules allow.
