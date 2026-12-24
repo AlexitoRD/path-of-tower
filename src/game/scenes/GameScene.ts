@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { useGameStore } from '../../store/gameStore';
 import { mapFromSearch } from '../systems/mapSelect';
 import { getRoadPath, positionAt } from '../systems/road';
-import { createEnemyField, stepEnemies, type EnemyField } from '../systems/enemies';
+import { createEnemyField, startWave, stepEnemies, type EnemyField } from '../systems/enemies';
 import type { MapDefinition } from '../../types';
 
 const LAND_COLOR = 0x4a7c59;
@@ -64,9 +64,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
-    const { isPaused } = useGameStore.getState();
+    const { isPaused, waveActive, wave, endWave } = useGameStore.getState();
     const path = getRoadPath(this.map);
+    if (waveActive && !this.field.active) this.field = startWave(this.field, wave);
     this.field = stepEnemies(this.field, delta / 1000, path.length, isPaused);
+    if (waveActive && !this.field.active) endWave();
 
     this.enemyGraphics.clear();
     this.enemyGraphics.fillStyle(ENEMY_COLOR);

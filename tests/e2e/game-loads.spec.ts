@@ -10,6 +10,8 @@ test('the game boots to a running scene without errors', async ({ page }) => {
   await expect(page.locator('[data-game-running="true"]')).toBeVisible();
   await expect(page.locator('canvas')).toBeVisible();
   await expect(page.getByText('Gold: 150')).toBeVisible();
+  await expect(page.getByText('Wave 0')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start wave 1' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

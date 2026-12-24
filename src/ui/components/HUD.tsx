@@ -1,7 +1,7 @@
 import { useGameStore } from '../../store/gameStore';
 
 export function HUD() {
-  const { gold, lives, wave, mapNumber, score, isPaused, setPaused } = useGameStore();
+  const { gold, lives, wave, mapNumber, score, isPaused, setPaused, waveActive, startWave } = useGameStore();
 
   return (
     <div style={{
@@ -22,6 +22,15 @@ export function HUD() {
       <span>Gold: {gold}</span>
       <span>Lives: {lives}</span>
       <span>Score: {score}</span>
+      {!waveActive && (
+        <button
+          style={{ pointerEvents: 'all', cursor: isPaused ? 'default' : 'pointer', fontFamily: 'monospace' }}
+          disabled={isPaused}
+          onClick={() => startWave()}
+        >
+          Start wave {wave + 1}
+        </button>
+      )}
       <button
         style={{ pointerEvents: 'all', cursor: 'pointer', fontFamily: 'monospace' }}
         onClick={() => setPaused(!isPaused)}

@@ -8,6 +8,7 @@ interface GameState {
   mapNumber: number;
   score: number;
   isRunning: boolean;
+  waveActive: boolean;
   isPaused: boolean;
   placedTowers: PlacedTower[];
   selectedTowerInstanceId: string | null;
@@ -19,6 +20,9 @@ interface GameState {
   loseLife: () => void;
   setMapNumber: (mapNumber: number) => void;
   nextWave: () => void;
+  /** Starts the next wave. Returns false (and does nothing) during a wave or while paused. */
+  startWave: () => boolean;
+  endWave: () => void;
   addScore: (amount: number) => void;
   setRunning: (running: boolean) => void;
   setPaused: (paused: boolean) => void;
@@ -35,6 +39,7 @@ const initialState = {
   mapNumber: 1,
   score: 0,
   isRunning: false,
+  waveActive: false,
   isPaused: false,
   placedTowers: [] as PlacedTower[],
   selectedTowerInstanceId: null as string | null,
@@ -57,6 +62,13 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   setMapNumber: (mapNumber) => set({ mapNumber }),
   nextWave: () => set((s) => ({ wave: s.wave + 1 })),
+  startWave: () => {
+    const { waveActive, isPaused } = get();
+    if (waveActive || isPaused) return false;
+    set((s) => ({ wave: s.wave + 1, waveActive: true }));
+    return true;
+  },
+  endWave: () => set({ waveActive: false }),
   addScore: (amount) => set((s) => ({ score: s.score + amount })),
 
   setRunning: (isRunning) => set({ isRunning }),

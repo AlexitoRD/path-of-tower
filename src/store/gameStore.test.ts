@@ -50,9 +50,25 @@ describe('gameStore', () => {
 
   it('reset restores a fresh game', () => {
     state().addGold(500);
-    state().nextWave();
+    state().startWave();
     state().placeTower(tower('a'));
     state().reset();
-    expect(state()).toMatchObject({ gold: 150, lives: 20, wave: 0, placedTowers: [] });
+    expect(state()).toMatchObject({ gold: 150, lives: 20, wave: 0, waveActive: false, placedTowers: [] });
+  });
+
+  it('startWave begins the next wave once, ignoring repeats', () => {
+    expect(state().startWave()).toBe(true);
+    expect(state().startWave()).toBe(false);
+    expect(state()).toMatchObject({ wave: 1, waveActive: true });
+    state().endWave();
+    expect(state().waveActive).toBe(false);
+    expect(state().startWave()).toBe(true);
+    expect(state().wave).toBe(2);
+  });
+
+  it('startWave is ignored while paused', () => {
+    state().setPaused(true);
+    expect(state().startWave()).toBe(false);
+    expect(state()).toMatchObject({ wave: 0, waveActive: false });
   });
 });
