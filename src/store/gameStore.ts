@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { PlacedTower } from '../types';
+import { TOWER_DEFINITIONS } from '../game/config/towers';
 
 interface GameState {
   gold: number;
@@ -10,6 +11,7 @@ interface GameState {
   isPaused: boolean;
   placedTowers: PlacedTower[];
   selectedTowerInstanceId: string | null;
+  selectedBuildTowerId: string | null;
 
   setGold: (gold: number) => void;
   addGold: (amount: number) => void;
@@ -23,6 +25,8 @@ interface GameState {
   placeTower: (tower: PlacedTower) => void;
   removeTower: (instanceId: string) => void;
   selectTower: (instanceId: string | null) => void;
+  toggleBuildTower: (definitionId: string) => void;
+  clearBuildTower: () => void;
   reset: () => void;
 }
 
@@ -35,6 +39,7 @@ const initialState = {
   isPaused: false,
   placedTowers: [] as PlacedTower[],
   selectedTowerInstanceId: null as string | null,
+  selectedBuildTowerId: null as string | null,
 };
 
 export const useGameStore = create<GameState>((set, get) => ({
@@ -62,6 +67,15 @@ export const useGameStore = create<GameState>((set, get) => ({
   removeTower: (instanceId) =>
     set((s) => ({ placedTowers: s.placedTowers.filter((t) => t.instanceId !== instanceId) })),
   selectTower: (selectedTowerInstanceId) => set({ selectedTowerInstanceId }),
+
+  toggleBuildTower: (definitionId) =>
+    set((s) => {
+      if (s.selectedBuildTowerId === definitionId) return { selectedBuildTowerId: null };
+      const def = TOWER_DEFINITIONS.find((d) => d.id === definitionId);
+      if (!def || s.gold < def.cost) return {};
+      return { selectedBuildTowerId: definitionId };
+    }),
+  clearBuildTower: () => set({ selectedBuildTowerId: null }),
 
   reset: () => set(initialState),
 }));

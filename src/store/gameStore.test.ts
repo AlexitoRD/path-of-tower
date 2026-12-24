@@ -55,4 +55,43 @@ describe('gameStore', () => {
     state().reset();
     expect(state()).toMatchObject({ gold: 150, lives: 20, wave: 0, placedTowers: [] });
   });
+
+  describe('build tower selection', () => {
+    it('selects an affordable tower, including at exact cost', () => {
+      state().setGold(50);
+      state().toggleBuildTower('archer');
+      expect(state().selectedBuildTowerId).toBe('archer');
+    });
+
+    it('refuses a tower the player cannot afford', () => {
+      state().setGold(49);
+      state().toggleBuildTower('archer');
+      expect(state().selectedBuildTowerId).toBeNull();
+    });
+
+    it('keeps the current selection when an unaffordable card is clicked', () => {
+      state().toggleBuildTower('archer');
+      state().setGold(60);
+      state().toggleBuildTower('mage');
+      expect(state().selectedBuildTowerId).toBe('archer');
+    });
+
+    it('switches selection and toggles it off', () => {
+      state().setGold(500);
+      state().toggleBuildTower('archer');
+      state().toggleBuildTower('mage');
+      expect(state().selectedBuildTowerId).toBe('mage');
+      state().toggleBuildTower('mage');
+      expect(state().selectedBuildTowerId).toBeNull();
+    });
+
+    it('ignores unknown ids, stays separate from placed towers, and resets', () => {
+      state().toggleBuildTower('nope');
+      expect(state().selectedBuildTowerId).toBeNull();
+      state().toggleBuildTower('archer');
+      expect(state().selectedTowerInstanceId).toBeNull();
+      state().reset();
+      expect(state().selectedBuildTowerId).toBeNull();
+    });
+  });
 });

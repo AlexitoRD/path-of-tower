@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useGameStore } from '../../store/gameStore';
 import { TOWER_DEFINITIONS } from '../../game/config/towers';
 
@@ -10,7 +11,15 @@ const RARITY_COLORS: Record<string, string> = {
 };
 
 export function TowerPanel() {
-  const { gold } = useGameStore();
+  const { gold, selectedBuildTowerId, toggleBuildTower, clearBuildTower } = useGameStore();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') clearBuildTower();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [clearBuildTower]);
 
   return (
     <div style={{
@@ -27,6 +36,10 @@ export function TowerPanel() {
       {TOWER_DEFINITIONS.map((def) => (
         <div
           key={def.id}
+          data-testid={`tower-card-${def.id}`}
+          aria-pressed={selectedBuildTowerId === def.id}
+          aria-disabled={gold < def.cost}
+          onClick={() => toggleBuildTower(def.id)}
           style={{
             border: `2px solid ${RARITY_COLORS[def.rarity]}`,
             borderRadius: '4px',
@@ -37,7 +50,8 @@ export function TowerPanel() {
             minWidth: '90px',
             cursor: gold >= def.cost ? 'pointer' : 'not-allowed',
             opacity: gold >= def.cost ? 1 : 0.5,
-            background: 'rgba(255,255,255,0.05)',
+            background: selectedBuildTowerId === def.id ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.05)',
+            boxShadow: selectedBuildTowerId === def.id ? `0 0 8px 2px ${RARITY_COLORS[def.rarity]}` : 'none',
           }}
         >
           <div style={{ color: RARITY_COLORS[def.rarity], fontWeight: 'bold' }}>{def.name}</div>
