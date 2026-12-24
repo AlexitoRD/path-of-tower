@@ -27,7 +27,7 @@ Gaps that often matter:
 
 - **Rules and numbers:** costs, damage, ranges, timing, limits, how effects stack
 - **Player's view:** how it is triggered, what is shown, how it is cancelled
-- **Edge cases:** not enough gold, invalid tile, paused, between waves, target dies mid-shot, game over
+- **Edge cases:** not enough gold, invalid spot (on the road or another tower), paused, between waves, target dies mid-shot, game over
 - **Interactions:** existing towers, modifiers, enemies, waves
 - **Bugs:** steps, expected against actual result, whether it happens every time
 

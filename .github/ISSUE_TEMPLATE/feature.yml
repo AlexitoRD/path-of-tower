@@ -17,7 +17,7 @@ body:
       label: Acceptance criteria
       description: Bullet list of what "done" looks like.
       placeholder: |
-        - [ ] Towers can be placed on valid tiles
+        - [ ] Towers can be placed anywhere off the road
         - [ ] Towers attack enemies in range
     validations:
       required: true

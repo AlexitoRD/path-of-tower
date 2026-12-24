@@ -1,10 +1,10 @@
 # Path of Tower
 
-Web-based tower defense game with deep tower customization. Visually simple pixel art (32x32 tiles, top-down).
+Web-based tower defense game with deep tower customization. Visually simple, top-down pixel art. Maps are open terrain with a road running through them, not a tile grid.
 
 ## Stack
 
-- **Phaser 4** — game engine (canvas, loop, tilemaps, entities)
+- **Phaser 4** — game engine (canvas, loop, maps, entities)
 - **React** — overlay UI (HUD, tower panel, upgrade screens)
 - **Zustand** (`src/store/gameStore.ts`) — shared state between Phaser and React
 - **TypeScript** — strict typing throughout
@@ -32,13 +32,21 @@ src/
     scenes/       # Phaser scenes (BootScene, GameScene)
     entities/     # Tower, Enemy, Projectile Phaser GameObjects
     systems/      # WaveManager, PathFinder, etc.
-    config/       # Static data: tower definitions, enemy definitions, wave configs
+    config/       # Static data: tower, enemy, map and wave definitions
   ui/
     components/   # React overlay components (HUD, TowerPanel, TowerInspector)
   assets/
     sprites/      # 32x32 pixel art PNGs
-    tilemaps/     # Tiled JSON maps + tilesets
+    maps/         # Optional map background art
 ```
+
+## Map model
+
+- **No tiles or grid.** Maps are continuous 2D space. Positions, distances, tower range and road width are in map pixels, and speeds are in map pixels per second. Never snap positions to a grid or store tile coordinates.
+- **A map is its geography:** a road, defined as a centerline and a width, running from an entrance on the left edge to an exit on the right edge, with open land around it.
+- **Enemies follow the road** along its centerline from entrance to exit.
+- **Towers can go anywhere off the road.** A tower is placed at the exact point the player chooses, as long as its whole footprint is on the map, clear of the road and clear of other towers.
+- **Maps are data.** Add them in `src/game/config/maps.ts`. The drawn road and the placement rules must use the same road data, so what the player sees is what the rules allow.
 
 ## Key architecture rules
 
