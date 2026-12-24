@@ -1,0 +1,148 @@
+name: Agent Loop
+
+# Add the `agent` label to an issue to start. Each round implements, runs the
+# automated checks, then reviews. A failed round feeds the next one, up to three.
+# All rounds share this one run because the Claude action refuses runs started
+# by bots, so agents cannot hand over to each other through labels or comments.
+on:
+  issues:
+    types: [labeled]
+
+# One issue at a time; others wait their turn. Other labels get their own group
+# so they never sit in the queue.
+concurrency:
+  group: ${{ github.event.label.name == 'agent' && 'agent-loop' || github.run_id }}
+  queue: max
+
+permissions: {}
+
+jobs:
+  start:
+    if: github.event.label.name == 'agent' && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    outputs:
+      task: ${{ steps.task.outputs.task }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - name: Require write access
+        env:
+          ACTOR: ${{ github.actor }}
+        run: |
+          permission=$(gh api "repos/$REPO/collaborators/$ACTOR/permission" --jq .permission)
+          case "$permission" in
+            admin|write) ;;
+            *) echo "::error::$ACTOR does not have write access"; exit 1 ;;
+          esac
+
+      # The issue text is fixed at the moment it was labeled. Only comments from
+      # people on the repo are included, since anyone can comment publicly.
+      - name: Collect the task
+        id: task
+        env:
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          {
+            printf '# Issue #%s: %s\n\n%s\n' "$ISSUE" "$TITLE" "$BODY"
+            gh api --paginate "repos/$REPO/issues/$ISSUE/comments" --jq '
+              .[] | select(.user.type == "User")
+                  | select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"))
+                  | "\n## Comment from \(.user.login)\n\n\(.body)"'
+          } > task.md
+          delimiter=$(openssl rand -hex 16)
+          {
+            echo "task<<$delimiter"
+            head -c 60000 task.md | iconv -c -t UTF-8
+            echo
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Mark as in progress
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for label in agent needs-human; do
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/$label" --silent 2>/dev/null || true
+          done
+          gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=agent-working' --silent
+          gh api "repos/$REPO/issues/$ISSUE/comments" -f body="Agent started. [Follow the run]($RUN_URL)." --silent
+
+  round1:
+    name: Round 1
+    needs: start
+    permissions: &round_permissions
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    uses: ./.github/workflows/agent-round.yml
+    with:
+      round: 1
+      task: ${{ needs.start.outputs.task }}
+    secrets: &round_secrets
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  round2:
+    name: Round 2
+    needs: [start, round1]
+    if: needs.round1.outputs.result == 'changes-requested'
+    permissions: *round_permissions
+    uses: ./.github/workflows/agent-round.yml
+    with:
+      round: 2
+      task: ${{ needs.start.outputs.task }}
+      feedback: ${{ needs.round1.outputs.feedback }}
+    secrets: *round_secrets
+
+  round3:
+    name: Round 3
+    needs: [start, round2]
+    if: needs.round2.outputs.result == 'changes-requested'
+    permissions: *round_permissions
+    uses: ./.github/workflows/agent-round.yml
+    with:
+      round: 3
+      task: ${{ needs.start.outputs.task }}
+      feedback: ${{ needs.round2.outputs.feedback }}
+    secrets: *round_secrets
+
+  finish:
+    needs: [start, round1, round2, round3]
+    if: always() && needs.start.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Report the outcome
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          RESULTS: ${{ needs.round1.outputs.result }} ${{ needs.round2.outputs.result }} ${{ needs.round3.outputs.result }}
+          LAST_ROUND: ${{ needs.round3.outputs.result }}
+          PR: ${{ needs.round3.outputs.pr || needs.round2.outputs.pr || needs.round1.outputs.pr }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          label() { gh api "repos/$REPO/issues/$1/labels" -f "labels[]=$2" --silent; }
+          comment() { gh api "repos/$REPO/issues/$ISSUE/comments" -f body="$1" --silent; }
+
+          gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/agent-working" --silent 2>/dev/null || true
+
+          if [[ "$RESULTS" == *passed* ]]; then
+            label "$PR" ready-to-merge
+            comment "Checks and review passed. #$PR is ready for you to try and merge; merging it closes this issue."
+          elif [[ "$LAST_ROUND" == changes-requested ]]; then
+            label "$ISSUE" needs-human
+            comment "Stopped after 3 rounds without passing. The remaining problems are on #$PR. To try again, add a comment with guidance, then add the \`agent\` label."
+          else
+            label "$ISSUE" needs-human
+            comment "The run stopped before finishing, for example because of a usage limit or an error. [See the run]($RUN_URL). To try again, add the \`agent\` label."
+          fi

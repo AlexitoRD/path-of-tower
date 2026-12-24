@@ -1,7 +1,7 @@
 name: Feature
 description: Implement a new game feature
 title: "[Feature] "
-labels: ["feature", "agent"]
+labels: ["feature"]
 body:
   - type: textarea
     id: description

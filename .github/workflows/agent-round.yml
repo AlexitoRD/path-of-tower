@@ -1,0 +1,303 @@
+name: Agent Round
+
+# One implement, check, review round. Called by agent-loop.yml.
+on:
+  workflow_call:
+    inputs:
+      round:
+        type: number
+        required: true
+      task:
+        type: string
+        required: true
+      feedback:
+        type: string
+        default: ''
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+    outputs:
+      result:
+        description: passed or changes-requested
+        value: ${{ jobs.conclude.outputs.result }}
+      feedback:
+        value: ${{ jobs.conclude.outputs.feedback }}
+      pr:
+        value: ${{ jobs.implement.outputs.pr }}
+
+permissions: {}
+
+env:
+  BRANCH: agent/issue-${{ github.event.issue.number }}
+  BASE: ${{ github.event.repository.default_branch }}
+  ISSUE: ${{ github.event.issue.number }}
+  REPO: ${{ github.repository }}
+
+jobs:
+  implement:
+    name: Implement
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write # lets the action authenticate as the Claude GitHub App
+    outputs:
+      pr: ${{ steps.verify.outputs.pr }}
+      sha: ${{ steps.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.BASE }}
+          fetch-depth: 0
+
+      - name: Switch to the issue branch
+        run: |
+          if git rev-parse --verify --quiet "origin/$BRANCH" >/dev/null; then
+            git switch "$BRANCH"
+          else
+            git switch --no-track -c "$BRANCH"
+          fi
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Write the task files
+        env:
+          TASK: ${{ inputs.task }}
+          FEEDBACK: ${{ inputs.feedback }}
+        run: |
+          mkdir -p .agent
+          printf '%s\n' "$TASK" > .agent/task.md
+          if [ -n "$FEEDBACK" ]; then printf '%s\n' "$FEEDBACK" > .agent/feedback.md; fi
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          # Generate with `claude setup-token` (uses the Pro/Max subscription)
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Implement a GitHub issue for Path of Tower, a web tower defense game.
+
+            Read .agent/task.md for the issue. If .agent/feedback.md exists, an earlier
+            round failed: it holds the failed checks or review findings, and fixing them
+            is your job this round. Follow CLAUDE.md, including its Testing section.
+
+            You are on branch ${{ env.BRANCH }}, which may already hold earlier work on
+            this issue. If origin/${{ env.BASE }} has commits it lacks, merge them first.
+
+            - Build what the issue asks for and nothing extra.
+            - Add or update unit and integration tests for the behavior you change. Never
+              delete, skip or loosen a test just to get it passing.
+            - Do not edit anything under .github/.
+            - Before finishing, these must pass: npm run lint, npm test, npm run build,
+              npm run test:e2e.
+            - Run each shell command on its own. Commands outside the allowed list are denied.
+
+            Then commit, run exactly `git push origin HEAD`, and if the branch has no open
+            pull request, open one against ${{ env.BASE }} with gh pr create. Its body must
+            summarize the change and its tests, and include the line "Closes #${{ env.ISSUE }}".
+          claude_args: |
+            --permission-mode acceptEdits
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(npm run:*),Bash(npm test:*),Bash(npm install:*),Bash(npx vitest:*),Bash(npx playwright test:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git commit:*),Bash(git fetch:*),Bash(git merge:*),Bash(git push origin HEAD),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(ls:*),Bash(mkdir:*)"
+
+      - name: Verify the pull request
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          pushed=$(gh api "repos/$REPO/git/ref/heads/$BRANCH" --jq .object.sha) || { echo "::error::The agent did not push $BRANCH"; exit 1; }
+          if [ "$sha" != "$pushed" ]; then echo "::error::The agent left commits unpushed"; exit 1; fi
+
+          pr=$(gh pr list -R "$REPO" --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then echo "::error::The agent did not open a pull request"; exit 1; fi
+
+          # Merging must close the issue, so make sure the link is there.
+          body=$(gh api "repos/$REPO/pulls/$pr" --jq '.body // ""')
+          if ! grep -qiE "closes #$ISSUE([^0-9]|\$)" <<< "$body"; then
+            gh api -X PATCH "repos/$REPO/pulls/$pr" -f body="$body"$'\n\n'"Closes #$ISSUE" --silent
+          fi
+          gh api -X DELETE "repos/$REPO/issues/$pr/labels/ready-to-merge" --silent 2>/dev/null || true
+
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    needs: implement
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      passed: ${{ steps.run.outputs.passed }}
+      feedback: ${{ steps.run.outputs.feedback }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.implement.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      # Failures become feedback for the next round instead of failing the job.
+      - name: Lint, test and build
+        id: run
+        run: |
+          logs="$RUNNER_TEMP/logs"
+          mkdir -p "$logs"
+          check() {
+            local name=$1; shift
+            if "$@" > "$logs/$name.log" 2>&1; then echo pass; else echo fail; fi > "$logs/$name.result"
+          }
+          build_then_browser() { check build npm run build; check browser-test npm run test:e2e; }
+          check lint npm run lint &
+          check unit-and-integration-tests npm test &
+          build_then_browser &
+          wait
+
+          passed=true
+          for name in lint unit-and-integration-tests build browser-test; do
+            result=$(cat "$logs/$name.result")
+            echo "::group::$name: $result"; cat "$logs/$name.log"; echo "::endgroup::"
+            if [ "$result" != pass ]; then
+              passed=false
+              { printf '## Failed check: %s\n\n~~~\n' "$name"
+                tail -c 8000 "$logs/$name.log" | sed 's/\x1b\[[0-9;]*m//g' | iconv -c -t UTF-8
+                printf '\n~~~\n\n'; } >> "$logs/feedback.md"
+            fi
+          done
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+          if [ "$passed" = false ]; then
+            delimiter=$(openssl rand -hex 16)
+            { echo "feedback<<$delimiter"; cat "$logs/feedback.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          fi
+
+  review:
+    name: Review
+    needs: [implement, checks]
+    if: needs.checks.outputs.passed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # No write access to code, and the action gets this token instead of the
+    # Claude App's, so the reviewer cannot change what it reviews.
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      passed: ${{ steps.post.outputs.passed }}
+      feedback: ${{ steps.post.outputs.feedback }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.implement.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Write the review files
+        env:
+          TASK: ${{ inputs.task }}
+          FEEDBACK: ${{ inputs.feedback }}
+        run: |
+          mkdir -p .agent
+          printf '%s\n' "$TASK" > .agent/task.md
+          if [ -n "$FEEDBACK" ]; then printf '%s\n' "$FEEDBACK" > .agent/feedback.md; fi
+          git diff "origin/$BASE...HEAD" -- . ':!package-lock.json' > .agent/changes.diff
+
+      - uses: anthropics/claude-code-action@v1
+        id: claude
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Review a pull request for Path of Tower, a web tower defense game. Another
+            agent wrote it. You can only read files. Lint, tests and build already pass.
+
+            Read .agent/task.md (the issue), .agent/changes.diff (the change), CLAUDE.md,
+            and whatever surrounding code you need. If .agent/feedback.md exists, it lists
+            what an earlier round got wrong; check that it was fixed.
+
+            Keep this focused, not exhaustive. Report a finding only if it is one of:
+            - a bug a player would hit, with a concrete way to trigger it
+            - something the issue asked for that is missing or wrong
+            - changed behavior with no meaningful test, or a test or check that was
+              deleted, skipped or loosened to pass
+            - a clear break of an architecture rule in CLAUDE.md
+
+            Every finding blocks the merge. Leave out style, naming, optional refactors,
+            and anything you are unsure of. No findings is a normal, good result.
+
+            For each finding give the file path, a line number from the new version of the
+            file, a short title, and what is wrong and what would fix it.
+          claude_args: |
+            --permission-mode dontAsk
+            --allowedTools "Read,Glob,Grep"
+            --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Agent"
+            --json-schema '{"type":"object","additionalProperties":false,"required":["summary","findings"],"properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","title","body"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"body":{"type":"string"}}}}}}'
+
+      - name: Post the review
+        id: post
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW: ${{ steps.claude.outputs.structured_output }}
+          PR: ${{ needs.implement.outputs.pr }}
+          SHA: ${{ needs.implement.outputs.sha }}
+          ROUND: ${{ inputs.round }}
+        run: |
+          # Never treat a missing or malformed review as a pass.
+          if ! jq -e '(.summary | type == "string") and (.findings | type == "array")' <<< "$REVIEW" >/dev/null; then
+            echo "::error::The reviewer returned no usable result"; exit 1
+          fi
+          count=$(jq '.findings | length' <<< "$REVIEW")
+          findings=$(jq -r '.findings[] | "- **\(.title)** (`\(.path):\(.line)`)\n\n  \(.body | gsub("\n"; "\n  "))\n"' <<< "$REVIEW")
+          if [ "$count" -eq 0 ]; then verdict=passed; else verdict="found $count to fix"; fi
+
+          review() { gh api "repos/$REPO/pulls/$PR/reviews" --input - --silent; }
+          export HEADING="**Review round $ROUND: $verdict**" FINDINGS="$findings"
+          # GitHub rejects comments on lines outside the diff, so fall back to one comment.
+          jq '{commit_id: env.SHA, event: "COMMENT", body: (env.HEADING + "\n\n" + .summary),
+               comments: [.findings[] | {path, line, side: "RIGHT", body: "**\(.title)**\n\n\(.body)"}]}' <<< "$REVIEW" | review ||
+          jq '{commit_id: env.SHA, event: "COMMENT", body: (env.HEADING + "\n\n" + .summary + "\n\n" + env.FINDINGS)}' <<< "$REVIEW" | review
+
+          if [ "$count" -eq 0 ]; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            delimiter=$(openssl rand -hex 16)
+            { echo "passed=false"; echo "feedback<<$delimiter"; printf '## Review findings\n\n%s\n' "$findings"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          fi
+
+  conclude:
+    name: Conclude
+    needs: [implement, checks, review]
+    # Runs when review was skipped by failed checks, but not when a job broke.
+    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.review.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    outputs:
+      result: ${{ steps.result.outputs.result }}
+      feedback: ${{ needs.checks.outputs.feedback || needs.review.outputs.feedback }}
+    steps:
+      - id: result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKS: ${{ needs.checks.outputs.passed }}
+          REVIEW: ${{ needs.review.outputs.passed }}
+          PR: ${{ needs.implement.outputs.pr }}
+          ROUND: ${{ inputs.round }}
+        run: |
+          if [ "$CHECKS" = true ] && [ "$REVIEW" = true ]; then
+            echo "result=passed" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "result=changes-requested" >> "$GITHUB_OUTPUT"
+          if [ "$CHECKS" = true ]; then what="Review"; else what="Automated checks"; fi
+          gh api "repos/$REPO/issues/$ISSUE/comments" -f body="$what failed, round $ROUND of 3. See #$PR." --silent
