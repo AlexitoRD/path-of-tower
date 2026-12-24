@@ -5,12 +5,12 @@ import { getRoadPath, positionAt } from '../systems/road';
 import { createEnemyField, startWave, stepEnemies, type EnemyField } from '../systems/enemies';
 import type { MapDefinition } from '../../types';
 
-const LAND_COLOR = 0x4a7c59;
-const ROAD_COLOR = 0xc9a66b;
-const ENTRANCE_COLOR = 0x3b82f6;
-const EXIT_COLOR = 0xdc2626;
-const ENEMY_COLOR = 0x7c1d6f;
+import { drawScenery } from './drawScenery';
+import { ENEMY_COLOR } from '../systems/themes';
+
 const ENEMY_RADIUS = 8;
+const SCENERY_DEPTH = 0;
+const ENEMY_DEPTH = 10;
 
 export class GameScene extends Phaser.Scene {
   private map!: MapDefinition;
@@ -26,6 +26,7 @@ export class GameScene extends Phaser.Scene {
     this.field = createEnemyField();
     this.drawMap();
     this.enemyGraphics = this.add.graphics();
+    this.enemyGraphics.setDepth(ENEMY_DEPTH);
     this.setupInput();
     const store = useGameStore.getState();
     store.setMapNumber(this.map.number);
@@ -33,28 +34,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawMap() {
-    const { width, height, roadWidth } = this.map;
-    const path = getRoadPath(this.map);
     const g = this.add.graphics();
-    g.fillStyle(LAND_COLOR);
-    g.fillRect(0, 0, width, height);
-
-    // Round brush stamped along the same sampled centerline the rules use.
-    g.fillStyle(ROAD_COLOR);
-    const step = 3;
-    for (let d = 0; d <= path.length; d += step) {
-      const p = positionAt(path, d);
-      g.fillCircle(p.x, p.y, roadWidth / 2);
-    }
-    const end = positionAt(path, path.length);
-    g.fillCircle(end.x, end.y, roadWidth / 2);
-
-    // Entrance and exit marks sit on the map edges, across the road.
-    const start = positionAt(path, 0);
-    g.fillStyle(ENTRANCE_COLOR);
-    g.fillRect(0, start.y - roadWidth / 2, 8, roadWidth);
-    g.fillStyle(EXIT_COLOR);
-    g.fillRect(width - 8, end.y - roadWidth / 2, 8, roadWidth);
+    g.setDepth(SCENERY_DEPTH);
+    drawScenery(g, this.map);
   }
 
   private setupInput() {
