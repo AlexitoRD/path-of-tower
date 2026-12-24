@@ -1,8 +1,36 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MAPS } from '../../src/game/config/maps';
-import { createEnemyField, ENEMY_SPEED, stepEnemies } from '../../src/game/systems/enemies';
+import { createEnemyField, ENEMY_SPEED, startWave, stepEnemies, waveSize } from '../../src/game/systems/enemies';
 import { getRoadPath, positionAt } from '../../src/game/systems/road';
 import { useGameStore } from '../../src/store/gameStore';
+
+describe('a full wave 1 on every map', () => {
+  beforeEach(() => useGameStore.getState().reset());
+
+  it.each(MAPS)('map $number: 10 enemies appear, all leave, and the wave ends', (map) => {
+    const path = getRoadPath(map);
+    const store = useGameStore.getState();
+    expect(store.startWave()).toBe(true);
+    let field = startWave(createEnemyField(), useGameStore.getState().wave);
+    const ids = new Set<number>();
+    const dt = 1 / 30;
+    let t = 0;
+    while (useGameStore.getState().waveActive && t < 300) {
+      field = stepEnemies(field, dt, path.length, false);
+      field.enemies.forEach((e) => ids.add(e.id));
+      if (!field.active) useGameStore.getState().endWave();
+      t += dt;
+    }
+    expect(ids.size).toBe(waveSize(1));
+    expect(field.enemies).toHaveLength(0);
+    expect(useGameStore.getState().waveActive).toBe(false);
+    expect(t).toBeCloseTo(18 + path.length / ENEMY_SPEED, 0);
+    // the next wave waits for the button
+    field = stepEnemies(field, 10, path.length, false);
+    expect(field.enemies).toHaveLength(0);
+    expect(useGameStore.getState().startWave()).toBe(true);
+  });
+});
 
 describe('enemies walking every map', () => {
   beforeEach(() => useGameStore.getState().reset());
@@ -11,7 +39,7 @@ describe('enemies walking every map', () => {
     const path = getRoadPath(map);
     const before = { ...useGameStore.getState() };
     let field = createEnemyField();
-    field = stepEnemies(field, 0.001, path.length, false);
+    field = stepEnemies(startWave(field, 1), 0.001, path.length, false);
     expect(positionAt(path, field.enemies[0].distance).x).toBeLessThan(1);
 
     let removedAt = -1;
