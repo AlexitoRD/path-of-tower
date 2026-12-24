@@ -4,7 +4,7 @@ Web-based tower defense game with deep tower customization. Visually simple pixe
 
 ## Stack
 
-- **Phaser 3** — game engine (canvas, loop, tilemaps, entities)
+- **Phaser 4** — game engine (canvas, loop, tilemaps, entities)
 - **React** — overlay UI (HUD, tower panel, upgrade screens)
 - **Zustand** (`src/store/gameStore.ts`) — shared state between Phaser and React
 - **TypeScript** — strict typing throughout
