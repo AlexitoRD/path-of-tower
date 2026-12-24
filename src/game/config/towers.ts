@@ -11,7 +11,7 @@ export const TOWER_DEFINITIONS: TowerDefinition[] = [
     baseStats: {
       damage: 10,
       attackSpeed: 1.5,
-      range: 3,
+      range: 96,
       projectileSpeed: 300,
     },
   },
@@ -25,7 +25,7 @@ export const TOWER_DEFINITIONS: TowerDefinition[] = [
     baseStats: {
       damage: 25,
       attackSpeed: 0.8,
-      range: 4,
+      range: 128,
       projectileSpeed: 400,
     },
   },
@@ -39,7 +39,7 @@ export const TOWER_DEFINITIONS: TowerDefinition[] = [
     baseStats: {
       damage: 60,
       attackSpeed: 0.4,
-      range: 2.5,
+      range: 80,
       projectileSpeed: 500,
     },
   },

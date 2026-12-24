@@ -1,14 +1,11 @@
 import { useGameStore } from '../../store/gameStore';
 
 export function HUD() {
-  const { gold, lives, wave, score, isPaused, setPaused } = useGameStore();
+  const { gold, lives, wave, mapNumber, score, isPaused, setPaused } = useGameStore();
 
   return (
     <div style={{
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
+      flex: '0 0 auto',
       display: 'flex',
       justifyContent: 'space-between',
       alignItems: 'center',
@@ -20,6 +17,7 @@ export function HUD() {
       pointerEvents: 'none',
       userSelect: 'none',
     }}>
+      <span>Map {mapNumber}</span>
       <span>Wave {wave}</span>
       <span>Gold: {gold}</span>
       <span>Lives: {lives}</span>

@@ -21,9 +21,9 @@ export default function App() {
   }, []);
 
   return (
-    <div data-game-running={isRunning} style={{ position: 'relative', width: '100vw', height: '100vh', background: '#1a1a2e', overflow: 'hidden' }}>
-      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+    <div data-game-running={isRunning} style={{ display: 'flex', flexDirection: 'column', width: '100vw', height: '100vh', background: '#1a1a2e', overflow: 'hidden' }}>
       <HUD />
+      <div ref={containerRef} style={{ flex: '1 1 0', minHeight: 0, width: '100%' }} />
       <TowerPanel />
     </div>
   );

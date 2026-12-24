@@ -19,6 +19,13 @@ describe('HUD with the game store', () => {
     expect(screen.getByText('Wave 1')).toBeTruthy();
   });
 
+  it('shows the current map from the store', () => {
+    render(<HUD />);
+    expect(screen.getByText('Map 1')).toBeTruthy();
+    act(() => useGameStore.getState().setMapNumber(7));
+    expect(screen.getByText('Map 7')).toBeTruthy();
+  });
+
   it('pauses and resumes the game from the button', () => {
     render(<HUD />);
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));

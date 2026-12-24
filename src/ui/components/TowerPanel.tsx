@@ -14,10 +14,7 @@ export function TowerPanel() {
 
   return (
     <div style={{
-      position: 'absolute',
-      bottom: 0,
-      left: 0,
-      right: 0,
+      flex: '0 0 auto',
       display: 'flex',
       gap: '8px',
       padding: '8px 16px',
